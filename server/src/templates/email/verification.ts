@@ -82,7 +82,7 @@ export function verificationEmail(data: VerificationEmailData) {
     text: `
 Hello ${data.name},
 
-Welcome to BannerHub!
+Welcome to Print Flow ERP!
 
 Your email verification code is: ${data.code}
 
