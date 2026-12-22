@@ -1,33 +1,27 @@
-import { config } from "dotenv";
 import { PrismaNeon } from "@prisma/adapter-neon";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
+import { env } from "./env";
 
-config({ path: [".env.local", ".env"] });
+function isNeonConnectionString(url: string): boolean {
+  return /neon\.tech|neon\.build/i.test(url);
+}
 
-const adapter = new PrismaNeon({
-  connectionString: process.env.DATABASE_URL!,
-});
+function createAdapter(connectionString: string) {
+  if (!connectionString) {
+    throw new Error("DATABASE_URL is not configured");
+  }
+  if (isNeonConnectionString(connectionString)) {
+    return new PrismaNeon({ connectionString });
+  }
+  return new PrismaPg({ connectionString });
+}
+
+const adapter = createAdapter(env.DATABASE_URL);
 
 export const prisma = new PrismaClient({
   adapter,
 });
 
+// Preserved export name for backward compatibility with existing imports.
 export const dbConnection = prisma;
-
-export async function main() {
-  const user = await prisma.user.create({
-    data: { email: `ada-${Date.now()}@example.com`, name: "Ada" },
-  });
-  const found = await prisma.user.findUnique({ where: { id: user.id } });
-  console.log("User:", found);
-
-  const [row] = await prisma.$queryRaw<{ version: string }[]>`SELECT version()`;
-  console.log("Postgres version:", row.version);
-}
-
-main()
-  .catch((error) => {
-    console.error(error);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());

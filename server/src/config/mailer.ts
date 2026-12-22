@@ -1,5 +1,5 @@
-import "dotenv/config";
-import nodemailer, { type SentMessageInfo } from "nodemailer";
+import nodemailer, { type SentMessageInfo, type Transporter } from "nodemailer";
+import { env, isSmtpConfigured } from "./env";
 
 interface SendEmailOptions {
   to: string;
@@ -9,15 +9,17 @@ interface SendEmailOptions {
   replyTo?: string;
 }
 
-function getRequiredEnv(name: string) {
-  const value = process.env[name]?.trim();
+let cachedTransporter: Transporter | null = null;
+
+function getRequiredEnv(name: "SMTP_HOST" | "SMTP_PORT" | "SMTP_USER" | "SMTP_PASS") {
+  const value = env[name];
   if (!value) {
     throw new Error(`Missing required environment variable: ${name}`);
   }
   return value;
 }
 
-export function getMailerTransport() {
+export function getMailerTransport(): Transporter {
   const host = getRequiredEnv("SMTP_HOST");
   const port = Number(getRequiredEnv("SMTP_PORT"));
 
@@ -36,10 +38,24 @@ export function getMailerTransport() {
   });
 }
 
-export const transporter = getMailerTransport();
+export function getOrCreateTransporter(): Transporter | null {
+  if (!isSmtpConfigured()) {
+    return null;
+  }
+  if (!cachedTransporter) {
+    cachedTransporter = getMailerTransport();
+  }
+  return cachedTransporter;
+}
+
+export const transporter = getOrCreateTransporter();
 
 export async function verifyMailer() {
-  return transporter.verify();
+  const active = getOrCreateTransporter();
+  if (!active) {
+    throw new Error("SMTP is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS.");
+  }
+  return active.verify();
 }
 
 export async function sendEmail(
@@ -47,14 +63,24 @@ export async function sendEmail(
   subject: string,
   html: string,
   text?: string,
-): Promise<SentMessageInfo> {
-  const options: SendEmailOptions = { to, subject, html, text };
+  replyTo?: string,
+): Promise<SentMessageInfo | null> {
+  const active = getOrCreateTransporter();
+  if (!active) {
+    if (env.NODE_ENV !== "test") {
+      console.info(`[mailer] SMTP not configured; skipped email to ${to} (${subject})`);
+    }
+    return null;
+  }
 
-  return transporter.sendMail({
-    from: process.env.SMTP_FROM?.trim() || `"BannerHub" <${getRequiredEnv("SMTP_USER")}>`,
+  const options: SendEmailOptions = { to, subject, html, text, replyTo };
+
+  return active.sendMail({
+    from: env.SMTP_FROM || `"Print Flow ERP" <${getRequiredEnv("SMTP_USER")}>`,
     to: options.to,
     subject: options.subject,
     html: options.html,
     text: options.text,
+    replyTo: options.replyTo,
   });
 }

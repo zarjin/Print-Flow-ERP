@@ -1,20 +1,21 @@
 import argon from "argon2";
 
-export const hashingPassword = async (password: string) => {
-  try {
-    return await argon.hash(password);
-  } catch (error) {
-    console.log("password is not hashing");
-  }
+export const hashingPassword = async (password: string): Promise<string> => {
+  return argon.hash(password, {
+    type: argon.argon2id,
+  });
 };
 
 export const verifyPassword = async (
   hashPassword: string,
   password: string,
-) => {
+): Promise<boolean> => {
+  if (!hashPassword) {
+    return false;
+  }
   try {
     return await argon.verify(hashPassword, password);
-  } catch (error) {
-    console.log("password is not verify");
+  } catch {
+    return false;
   }
 };
